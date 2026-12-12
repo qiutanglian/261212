@@ -1,1 +1,395 @@
-A
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>手動單步演算法觀察器：上一步 / 下一步</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 960px;
+      margin: 25px auto;
+      padding: 0 20px;
+      background-color: #f8fafc;
+      color: #1e293b;
+    }
+    h1 { font-size: 22px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+    .controls {
+      background: #fff;
+      padding: 15px 20px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 15px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+    }
+    input {
+      width: 65px;
+      padding: 6px 10px;
+      font-size: 15px;
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+    }
+    button {
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: bold;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-prev { background: #64748b; color: #fff; }
+    .btn-prev:hover:not(:disabled) { background: #475569; }
+    .btn-next { background: #2563eb; color: #fff; }
+    .btn-next:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-reset { background: #e2e8f0; color: #334155; }
+    .btn-reset:hover { background: #cbd5e1; }
+    button:disabled { background: #e2e8f0; color: #94a3b8; cursor: not-allowed; }
+
+    /* 整體進度條 */
+    .overall-progress {
+      background: #fff;
+      padding: 12px 20px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      margin-bottom: 20px;
+    }
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: bold;
+      margin-bottom: 8px;
+      color: #334155;
+    }
+    .progress-track {
+      background: #e2e8f0;
+      height: 12px;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      background: #2563eb;
+      height: 100%;
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .grid { display: flex; gap: 20px; flex-wrap: wrap; }
+    .panel {
+      flex: 1;
+      min-width: 400px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 10px;
+      margin-bottom: 15px;
+    }
+    .panel-header h2 { margin: 0; font-size: 18px; }
+    .badge {
+      background: #e2e8f0;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    /* 歷史步驟卡片 */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 520px;
+      overflow-y: auto;
+      padding-right: 5px;
+    }
+    .step-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px;
+      background: #f8fafc;
+      transition: all 0.2s;
+    }
+    .step-card.latest {
+      border: 2px solid #3b82f6;
+      background: #eff6ff;
+    }
+    .step-card.success {
+      border: 2px solid #10b981;
+      background: #ecfdf5;
+    }
+    .step-title {
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 6px;
+      color: #334155;
+      display: flex;
+      justify-content: space-between;
+    }
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .bar-tag { font-size: 12px; width: 48px; color: #64748b; font-weight: bold; }
+    .bar-track {
+      flex: 1;
+      background: #e2e8f0;
+      height: 22px;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      padding-left: 8px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+    .c-blue { background: #3b82f6; }
+    .c-indigo { background: #6366f1; }
+    .c-orange { background: #f59e0b; }
+    .c-green { background: #10b981; }
+    .step-desc { font-size: 13px; color: #475569; margin-top: 6px; }
+    .empty-hint { text-align: center; color: #94a3b8; padding: 30px 0; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <h1>👣 手動單步觀察器：上一步 / 下一步慢慢看</h1>
+  <p>點擊<strong>「⏭ 下一步」</strong>或按鍵盤 <strong>→</strong> 推進一輪；想回頭看剛剛的變化，隨時點<strong>「⏮ 上一步」</strong>或按 <strong>←</strong> 退回。</p>
+
+  <div class="controls">
+    <label>數字 A：<input type="number" id="inputA" value="24" min="2" max="100"></label>
+    <label>數字 B：<input type="number" id="inputB" value="16" min="2" max="100"></label>
+    <button class="btn-prev" id="prevBtn" onclick="prevStep()" disabled>⏮ 上一步</button>
+    <button class="btn-next" id="nextBtn" onclick="nextStep()">⏭ 下一步</button>
+    <button class="btn-reset" onclick="resetAll()">🔄 重新設定</button>
+  </div>
+
+  <!-- 整體進度條 -->
+  <div class="overall-progress">
+    <div class="progress-header">
+      <span id="progressLabel">整體觀察進度：第 0 步 / 共 0 步</span>
+      <span id="progressPercent">0%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="overallFill"></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- 左欄：暴力列舉法 -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>🔵 暴力列舉法（每次減 1）</h2>
+        <span class="badge" id="bruteBadge">目前：0 / 0 步</span>
+      </div>
+      <div class="history-list" id="bruteHistory"></div>
+    </div>
+
+    <!-- 右欄：輾轉相除法 -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>🟢 輾轉相除法（餘數跳躍）</h2>
+        <span class="badge" id="euclidBadge">目前：0 / 0 步</span>
+      </div>
+      <div class="history-list" id="euclidHistory"></div>
+    </div>
+  </div>
+
+  <script>
+    let bruteStepsData = [];
+    let euclidStepsData = [];
+    let currentStep = 0; // 代表目前已顯示到第幾步 (0 表示還沒開始)
+    let totalMaxSteps = 0;
+    let maxVal = 24;
+
+    function initData() {
+      const a = parseInt(document.getElementById('inputA').value, 10);
+      const b = parseInt(document.getElementById('inputB').value, 10);
+      if (isNaN(a) || isNaN(b) || a <= 0 || b <= 0) {
+        alert('請輸入大於 0 的正整數！');
+        return false;
+      }
+
+      maxVal = Math.max(a, b);
+      bruteStepsData = [];
+      euclidStepsData = [];
+      currentStep = 0;
+
+      // 1. 建立暴力列舉法所有步驟快照
+      for (let i = Math.min(a, b); i >= 1; i--) {
+        const isDivisible = (a % i === 0 && b % i === 0);
+        bruteStepsData.push({
+          step: bruteStepsData.length + 1,
+          a: a,
+          b: b,
+          testI: i,
+          success: isDivisible,
+          desc: isDivisible
+            ? `🎉 ${a} % ${i} === 0 且 ${b} % ${i} === 0，整除成功！最大公因數是 ${i}`
+            : `❌ 測試 i = ${i}：餘數為 (${a % i}, ${b % i})，無法同時整除，準備減 1`
+        });
+        if (isDivisible) break;
+      }
+
+      // 2. 建立輾轉相除法所有步驟快照
+      let curA = a, curB = b;
+      while (curB !== 0) {
+        const rem = curA % curB;
+        euclidStepsData.push({
+          step: euclidStepsData.length + 1,
+          a: curA,
+          b: curB,
+          success: false,
+          desc: `📐 計算 ${curA} ÷ ${curB}，餘數為 ${rem} → 下一輪換成 (${curB}, ${rem})`
+        });
+        curA = curB;
+        curB = rem;
+      }
+      euclidStepsData.push({
+        step: euclidStepsData.length + 1,
+        a: curA,
+        b: 0,
+        success: true,
+        desc: `🎉 餘數 b 已經變成 0，結束！最大公因數就是剩下的 a = ${curA}`
+      });
+
+      totalMaxSteps = Math.max(bruteStepsData.length, euclidStepsData.length);
+      renderUI();
+      return true;
+    }
+
+    function nextStep() {
+      if (bruteStepsData.length === 0) initData();
+      if (currentStep < totalMaxSteps) {
+        currentStep++;
+        renderUI();
+      }
+    }
+
+    function prevStep() {
+      if (currentStep > 0) {
+        currentStep--;
+        renderUI();
+      }
+    }
+
+    function resetAll() {
+      initData();
+    }
+
+    // 根據 currentStep 重新繪製整個畫面（支援往前與往後）
+    function renderUI() {
+      // 更新整體進度條與按鈕狀態
+      const percent = totalMaxSteps === 0 ? 0 : Math.round((currentStep / totalMaxSteps) * 100);
+      document.getElementById('progressLabel').textContent = `整體觀察進度：第 ${currentStep} 步 / 共 ${totalMaxSteps} 步`;
+      document.getElementById('progressPercent').textContent = `${percent}%`;
+      document.getElementById('overallFill').style.width = `${percent}%`;
+
+      document.getElementById('prevBtn').disabled = (currentStep <= 0);
+      document.getElementById('nextBtn').disabled = (currentStep >= totalMaxSteps);
+
+      // 渲染左邊暴力法卡片（顯示 0 到 currentStep - 1）
+      const bruteContainer = document.getElementById('bruteHistory');
+      const bruteCount = Math.min(currentStep, bruteStepsData.length);
+      document.getElementById('bruteBadge').textContent = `目前：${bruteCount} / ${bruteStepsData.length} 步`;
+
+      if (bruteCount === 0) {
+        bruteContainer.innerHTML = `<div class="empty-hint">點擊「⏭ 下一步」開始觀察第 1 步</div>`;
+      } else {
+        bruteContainer.innerHTML = '';
+        for (let idx = 0; idx < bruteCount; idx++) {
+          const d = bruteStepsData[idx];
+          const isLatest = (idx === bruteCount - 1);
+          const cardClass = d.success ? 'step-card success' : (isLatest ? 'step-card latest' : 'step-card');
+          bruteContainer.innerHTML += `
+            <div class="${cardClass}">
+              <div class="step-title">
+                <span>第 ${d.step} 步：測試尺長 i = ${d.testI}</span>
+                <span>${d.success ? '✅ 找到答案' : (isLatest ? '👈 目前停在這' : '已試過')}</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-tag">A (${d.a})</span>
+                <div class="bar-track"><div class="bar-fill c-blue" style="width: ${(d.a / maxVal) * 100}%">${d.a}</div></div>
+              </div>
+              <div class="bar-row">
+                <span class="bar-tag">B (${d.b})</span>
+                <div class="bar-track"><div class="bar-fill c-indigo" style="width: ${(d.b / maxVal) * 100}%">${d.b}</div></div>
+              </div>
+              <div class="bar-row">
+                <span class="bar-tag">尺 (${d.testI})</span>
+                <div class="bar-track"><div class="bar-fill ${d.success ? 'c-green' : 'c-orange'}" style="width: ${(d.testI / maxVal) * 100}%">${d.testI}</div></div>
+              </div>
+              <div class="step-desc">${d.desc}</div>
+            </div>
+          `;
+        }
+        bruteContainer.scrollTop = bruteContainer.scrollHeight;
+      }
+
+      // 渲染右邊輾轉相除法卡片
+      const euclidContainer = document.getElementById('euclidHistory');
+      const euclidCount = Math.min(currentStep, euclidStepsData.length);
+      document.getElementById('euclidBadge').textContent = `目前：${euclidCount} / ${euclidStepsData.length} 步`;
+
+      if (euclidCount === 0) {
+        euclidContainer.innerHTML = `<div class="empty-hint">點擊「⏭ 下一步」開始觀察第 1 步</div>`;
+      } else {
+        euclidContainer.innerHTML = '';
+        for (let idx = 0; idx < euclidCount; idx++) {
+          const d = euclidStepsData[idx];
+          const isLatest = (idx === euclidCount - 1);
+          const cardClass = d.success ? 'step-card success' : (isLatest ? 'step-card latest' : 'step-card');
+          euclidContainer.innerHTML += `
+            <div class="${cardClass}">
+              <div class="step-title">
+                <span>第 ${d.step} 步：${d.success ? '得出結果' : `計算 ${d.a} % ${d.b}`}</span>
+                <span>${d.success ? '✅ 找到答案' : (isLatest ? '👈 目前停在這' : '已完成')}</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-tag">a (${d.a})</span>
+                <div class="bar-track"><div class="bar-fill ${d.success ? 'c-green' : 'c-blue'}" style="width: ${(d.a / maxVal) * 100}%">${d.a}</div></div>
+              </div>
+              <div class="bar-row">
+                <span class="bar-tag">b (${d.b})</span>
+                <div class="bar-track"><div class="bar-fill c-indigo" style="width: ${(d.b / maxVal) * 100}%">${d.b}</div></div>
+              </div>
+              <div class="step-desc">${d.desc}</div>
+            </div>
+          `;
+        }
+        euclidContainer.scrollTop = euclidContainer.scrollHeight;
+      }
+    }
+
+    // 監聽輸入框變化與鍵盤左右方向鍵
+    document.getElementById('inputA').addEventListener('change', initData);
+    document.getElementById('inputB').addEventListener('change', initData);
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight') nextStep();
+      if (e.key === 'ArrowLeft') prevStep();
+    });
+
+    // 頁面載入時先初始化資料
+    initData();
+  </script>
+</body>
+</html>
